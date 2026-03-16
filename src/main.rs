@@ -4,6 +4,10 @@ use dotenvy::dotenv;
 use serde_json::{Value, json};
 use std::{env, process};
 
+mod tool;
+
+use tool::get_tools;
+
 #[derive(Parser)]
 #[command(author, version, about)]
 struct Args {
@@ -25,14 +29,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         process::exit(1);
     });
 
+    let model = env::var("LOCAL_TEST_MODEL").unwrap_or("anthropic/claude-haiku-4.5".to_string());
+
     let config = OpenAIConfig::new()
         .with_api_base(base_url)
         .with_api_key(api_key);
 
+    let tools = get_tools();
+
     let client = Client::with_config(config);
-
-    let model = env::var("LOCAL_TEST_MODEL").unwrap_or("anthropic/claude-haiku-4.5".to_string());
-
     let response: Value = client
         .chat()
         .create_byot(json!({
@@ -43,6 +48,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             ],
             "model": model,
+            "tools": tools
         }))
         .await?;
 
