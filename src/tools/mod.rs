@@ -2,9 +2,13 @@ use self::tool::AsyncTool;
 
 mod read;
 mod tool;
+mod write;
 
 pub fn get_tools() -> Vec<serde_json::Value> {
-    let tools = vec![serde_json::from_str(include_str!("./read.json")).unwrap()];
+    let tools = vec![
+        serde_json::from_str(include_str!("./read.json")).unwrap(),
+        serde_json::from_str(include_str!("./write.json")).unwrap(),
+    ];
     tools
 }
 
@@ -21,6 +25,9 @@ pub async fn call_tool(name: &str, arguments: &str) -> Result<String, ToolCallEr
 
     match name {
         "Read" => read::ReadTool::call(args)
+            .await
+            .map_err(|_| ToolCallError::ArgParseError),
+        "Write" => write::WriteTool::call(args)
             .await
             .map_err(|_| ToolCallError::ArgParseError),
         _ => Err(ToolCallError::NotFound),

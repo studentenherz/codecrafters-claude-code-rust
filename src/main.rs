@@ -1,6 +1,7 @@
 use async_openai::{Client, config::OpenAIConfig};
 use clap::Parser;
 use dotenvy::dotenv;
+use log::debug;
 use serde_json::{Value, json};
 use std::{env, process};
 
@@ -19,9 +20,10 @@ struct Args {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let args = Args::parse();
-
     dotenv().ok();
+    pretty_env_logger::init();
+
+    let args = Args::parse();
 
     let base_url = env::var("OPENROUTER_BASE_URL")
         .unwrap_or_else(|_| "https://openrouter.ai/api/v1".to_string());
@@ -55,6 +57,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }))
             .await?;
 
+        log::debug!("{}", response);
+
         let message = response["choices"][0]["message"].take();
         messages.push(message.clone());
 
@@ -75,6 +79,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "tool_call_id": id,
                     "content": tool_response
                 }));
+
+                debug!("{:?}", messages.last());
             }
         } else if let Some(content) = message["content"].as_str() {
             println!("{}", content);
