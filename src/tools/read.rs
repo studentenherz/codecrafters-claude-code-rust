@@ -26,14 +26,14 @@ impl AsyncTool for ReadTool {
 
     async fn call(
         args: impl TryInto<Self::Args, Error = ToolArgParsingError>,
-    ) -> Result<(), ToolArgParsingError> {
+    ) -> Result<String, ToolArgParsingError> {
         let args = args.try_into()?;
+        let mut content = String::new();
+
         if let Ok(mut file) = File::open(args.file_path).await {
-            let mut content = String::new();
             let _ = file.read_to_string(&mut content).await;
-            println!("{}", content)
         }
 
-        Ok(())
+        Ok(content)
     }
 }

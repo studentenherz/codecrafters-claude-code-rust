@@ -40,35 +40,50 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let tools = get_tools();
 
     let client = Client::with_config(config);
-    let response: Value = client
-        .chat()
-        .create_byot(json!({
-            "messages": [
-                {
-                    "role": "user",
-                    "content": args.prompt
-                }
-            ],
-            "model": model,
-            "tools": tools
-        }))
-        .await?;
+    let mut messages = vec![json!({
+        "role": "user",
+        "content": args.prompt
+    })];
 
-    if let Some(tool_calls) = response["choices"][0]["message"]["tool_calls"].as_array() {
-        for call in tool_calls {
-            let name = call["function"]["name"].as_str().expect("Wrong format");
-            let arguments = call["function"]["arguments"]
-                .as_str()
-                .expect("Wrong format");
+    loop {
+        let mut response: Value = client
+            .chat()
+            .create_byot(json!({
+                "messages": messages,
+                "model": model,
+                "tools": tools
+            }))
+            .await?;
 
-            call_tool(name, arguments)
-                .await
-                .expect("Error while calling the tool");
+        let message = response["choices"][0]["message"].take();
+        messages.push(message.clone());
+
+        if let Some(tool_calls) = message["tool_calls"].as_array() {
+            for call in tool_calls {
+                let id = call["id"].as_str().expect("Wrong format");
+                let name = call["function"]["name"].as_str().expect("Wrong format");
+                let arguments = call["function"]["arguments"]
+                    .as_str()
+                    .expect("Wrong format");
+
+                let tool_response = call_tool(name, arguments)
+                    .await
+                    .expect("Error while calling the tool");
+
+                messages.push(json!({
+                    "role": "tool",
+                    "tool_call_id": id,
+                    "content": tool_response
+                }));
+            }
+        } else if let Some(content) = message["content"].as_str() {
+            println!("{}", content);
+            break;
         }
-    }
 
-    if let Some(content) = response["choices"][0]["message"]["content"].as_str() {
-        println!("{}", content);
+        if response["choices"][0]["finish_reason"].as_str() == Some("stop") {
+            break;
+        }
     }
 
     Ok(())

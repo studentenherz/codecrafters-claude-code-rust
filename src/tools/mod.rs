@@ -15,7 +15,7 @@ pub enum ToolCallError {
     ArgParseError,
 }
 
-pub async fn call_tool(name: &str, arguments: &str) -> Result<(), ToolCallError> {
+pub async fn call_tool(name: &str, arguments: &str) -> Result<String, ToolCallError> {
     let args: serde_json::Value =
         serde_json::from_str(arguments).map_err(|_| ToolCallError::JsonParseError)?;
 
