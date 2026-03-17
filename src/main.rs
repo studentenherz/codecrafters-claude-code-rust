@@ -4,9 +4,11 @@ use dotenvy::dotenv;
 use serde_json::{Value, json};
 use std::{env, process};
 
-mod tool;
+mod tools;
 
-use tool::get_tools;
+use tools::get_tools;
+
+use self::tools::call_tool;
 
 #[derive(Parser)]
 #[command(author, version, about)]
@@ -51,6 +53,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "tools": tools
         }))
         .await?;
+
+    if let Some(tool_calls) = response["choices"][0]["message"]["tool_calls"].as_array() {
+        for call in tool_calls {
+            let name = call["function"]["name"].as_str().expect("Wrong format");
+            let arguments = call["function"]["arguments"]
+                .as_str()
+                .expect("Wrong format");
+
+            call_tool(name, arguments)
+                .await
+                .expect("Error while calling the tool");
+        }
+    }
 
     if let Some(content) = response["choices"][0]["message"]["content"].as_str() {
         println!("{}", content);
