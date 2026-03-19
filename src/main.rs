@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use std::{env, process};
 
 mod agreement;
+mod spinner;
 mod tools;
 
 use agreement::Agreement;
@@ -47,14 +48,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     })];
 
     loop {
-        let mut response: Value = client
-            .chat()
-            .create_byot(json!({
+        let mut response: Value = spinner::spin_with(
+            "Thinking...",
+            "Thought for ",
+            client.chat().create_byot(json!({
                 "messages": messages,
                 "model": model,
                 "tools": tools
-            }))
-            .await?;
+            })),
+        )
+        .await?;
 
         log::debug!("{}", response);
 
@@ -75,9 +78,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ))? {
                     match agreement {
                         Agreement::Yes => {
-                            let tool_response = call_tool(name, arguments)
-                                .await
-                                .expect("Error while calling the tool");
+                            let tool_response =
+                                spinner::spin_with(name, name, call_tool(name, arguments))
+                                    .await
+                                    .expect("Error while calling the tool");
 
                             messages.push(json!({
                                 "role": "tool",
@@ -87,6 +91,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                         Agreement::No => {
                             eprintln!("User rejected call");
+                            std::process::exit(2);
                         }
                         Agreement::Reason(reason) => {
                             eprintln!("User rejected with reason: {}", reason);
