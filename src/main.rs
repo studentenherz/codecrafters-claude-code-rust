@@ -1,7 +1,7 @@
 use async_openai::{Client, config::OpenAIConfig};
 use clap::Parser;
 use dotenvy::dotenv;
-use log::debug;
+use log::{debug, info};
 use serde_json::{Value, json};
 use std::{env, process};
 
@@ -70,6 +70,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .as_str()
                     .expect("Wrong format");
 
+                info!("Tool call: {}({})", name, arguments);
+
                 let tool_response = call_tool(name, arguments)
                     .await
                     .expect("Error while calling the tool");
@@ -80,7 +82,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "content": tool_response
                 }));
 
-                debug!("{:?}", messages.last());
+                debug!("{:?}", messages.last().unwrap());
             }
         } else if let Some(content) = message["content"].as_str() {
             println!("{}", content);
