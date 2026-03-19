@@ -1,5 +1,6 @@
 use async_openai::{Client, config::OpenAIConfig};
 use clap::Parser;
+use console::style;
 use dotenvy::dotenv;
 use serde_json::{Value, json};
 use std::{env, process};
@@ -9,7 +10,7 @@ mod spinner;
 mod tools;
 
 use agreement::Agreement;
-use tools::{call_tool, get_tools};
+use tools::get_tools;
 
 #[derive(Parser)]
 #[command(author, version, about)]
@@ -50,7 +51,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     loop {
         let mut response: Value = spinner::spin_with(
             "Thinking...",
-            "Thought for ",
+            "Thought for",
             client.chat().create_byot(json!({
                 "messages": messages,
                 "model": model,
@@ -72,30 +73,45 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .as_str()
                     .expect("Wrong format");
 
-                if let Some(agreement) = agreement::ask(&format!(
-                    "Allow agent to run {} with arguments {}",
-                    name, arguments
-                ))? {
-                    match agreement {
-                        Agreement::Yes => {
-                            let tool_response =
-                                spinner::spin_with(name, name, call_tool(name, arguments))
-                                    .await
-                                    .expect("Error while calling the tool");
+                match tools::create_tool(name, arguments) {
+                    Ok(tool) => {
+                        println!("{} {}", style(">").yellow().bold(), tool);
 
-                            messages.push(json!({
-                                "role": "tool",
-                                "tool_call_id": id,
-                                "content": tool_response
-                            }));
+                        if let Some(agreement) = agreement::ask("Proceed with tool execution?")? {
+                            match agreement {
+                                Agreement::Yes => {
+                                    let tool_response = spinner::spin_with(
+                                        &format!("Executing {}", style(name).cyan().bold()),
+                                        &format!("Executed {} in", style(name).cyan().bold()),
+                                        async { tool.call().await },
+                                    )
+                                    .await;
+
+                                    messages.push(json!({
+                                        "role": "tool",
+                                        "tool_call_id": id,
+                                        "content": tool_response
+                                    }));
+                                }
+                                Agreement::No => {
+                                    messages.push(json!({
+                                        "role": "tool",
+                                        "tool_call_id": id,
+                                        "content": "User declined to execute this tool."
+                                    }));
+                                }
+                                Agreement::Reason(reason) => {
+                                    messages.push(json!({
+                                        "role": "tool",
+                                        "tool_call_id": id,
+                                        "content": format!("User declined to execute this tool. Reason: {reason}")
+                                    }));
+                                }
+                            }
                         }
-                        Agreement::No => {
-                            eprintln!("User rejected call");
-                            std::process::exit(2);
-                        }
-                        Agreement::Reason(reason) => {
-                            eprintln!("User rejected with reason: {}", reason);
-                        }
+                    }
+                    Err(err) => {
+                        eprintln!("Tool creation error: {:?}", err);
                     }
                 }
             }

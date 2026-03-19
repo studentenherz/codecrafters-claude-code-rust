@@ -1,8 +1,7 @@
-use tool::AsyncTool;
+use std::fmt::Display;
 
 mod glob;
 mod read;
-mod tool;
 mod write;
 
 pub fn get_tools() -> Vec<serde_json::Value> {
@@ -14,6 +13,8 @@ pub fn get_tools() -> Vec<serde_json::Value> {
     tools
 }
 
+pub struct ToolArgParsingError;
+
 #[derive(Debug)]
 pub enum ToolCallError {
     NotFound,
@@ -21,20 +22,46 @@ pub enum ToolCallError {
     ArgParseError,
 }
 
-pub async fn call_tool(name: &str, arguments: &str) -> Result<String, ToolCallError> {
-    let args: serde_json::Value =
-        serde_json::from_str(arguments).map_err(|_| ToolCallError::JsonParseError)?;
+pub enum AsyncTool {
+    Read(read::ReadTool),
+    Write(write::WriteTool),
+    Glob(glob::GlobTool),
+}
 
-    match name {
-        "Read" => read::ReadTool::call(args)
-            .await
-            .map_err(|_| ToolCallError::ArgParseError),
-        "Write" => write::WriteTool::call(args)
-            .await
-            .map_err(|_| ToolCallError::ArgParseError),
-        "Glob" => glob::GlobTool::call(args)
-            .await
-            .map_err(|_| ToolCallError::ArgParseError),
-        _ => Err(ToolCallError::NotFound),
+impl AsyncTool {
+    pub async fn call(&self) -> String {
+        match self {
+            Self::Read(tool) => tool.call().await,
+            Self::Write(tool) => tool.call().await,
+            Self::Glob(tool) => tool.call().await,
+        }
     }
+}
+
+impl Display for AsyncTool {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Read(tool) => tool.fmt(f),
+            Self::Write(tool) => tool.fmt(f),
+            Self::Glob(tool) => tool.fmt(f),
+        }
+    }
+}
+
+impl From<ToolArgParsingError> for ToolCallError {
+    fn from(_value: ToolArgParsingError) -> Self {
+        ToolCallError::ArgParseError
+    }
+}
+
+pub fn create_tool(name: &str, arguments: &str) -> Result<AsyncTool, ToolCallError> {
+    let args = serde_json::from_str::<serde_json::Value>(arguments)
+        .map_err(|_| ToolCallError::JsonParseError)?;
+
+    Ok(match name {
+        "Read" => AsyncTool::Read(read::ReadTool::new(args)?),
+        "Write" => AsyncTool::Write(write::WriteTool::new(args)?),
+        "Glob" => AsyncTool::Glob(glob::GlobTool::new(args)?),
+        _ => return Err(ToolCallError::NotFound),
+    })
 }

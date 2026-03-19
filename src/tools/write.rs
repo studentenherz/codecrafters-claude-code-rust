@@ -1,7 +1,10 @@
+use std::fmt::Display;
+
+use console::style;
 use tokio::fs::File;
 use tokio::io::AsyncWriteExt;
 
-use super::tool::{AsyncTool, ToolArgParsingError};
+use super::ToolArgParsingError;
 
 pub struct Args {
     file_path: String,
@@ -25,20 +28,46 @@ impl TryFrom<serde_json::Value> for Args {
     }
 }
 
-pub struct WriteTool;
+pub struct WriteTool {
+    args: Args,
+}
 
-impl AsyncTool for WriteTool {
-    type Args = Args;
+impl WriteTool {
+    pub fn new(
+        args: impl TryInto<Args, Error = ToolArgParsingError>,
+    ) -> Result<Self, ToolArgParsingError> {
+        Ok(Self {
+            args: args.try_into()?,
+        })
+    }
 
-    async fn call(
-        args: impl TryInto<Self::Args, Error = ToolArgParsingError>,
-    ) -> Result<String, ToolArgParsingError> {
-        let args = args.try_into()?;
-
-        if let Ok(mut file) = File::create(args.file_path).await {
-            let _ = file.write(args.content.as_bytes()).await;
+    pub async fn call(&self) -> String {
+        if let Ok(mut file) = File::create(&self.args.file_path).await {
+            let _ = file.write(self.args.content.as_bytes()).await;
         }
 
-        Ok(args.content)
+        self.args.content.clone()
+    }
+}
+
+impl Display for WriteTool {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut formatted_content = String::new();
+
+        for (i, line) in self.args.content.split('\n').enumerate() {
+            formatted_content.push_str(&format!(
+                "{:>3} {}\n",
+                style(i).dim(),
+                style(line).on_black()
+            ));
+        }
+
+        write!(
+            f,
+            "{} {}\n\n{}",
+            style("Write").cyan().bold(),
+            self.args.file_path,
+            formatted_content
+        )
     }
 }
