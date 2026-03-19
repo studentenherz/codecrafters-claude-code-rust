@@ -1,15 +1,14 @@
 use async_openai::{Client, config::OpenAIConfig};
 use clap::Parser;
 use dotenvy::dotenv;
-use log::{debug, info};
 use serde_json::{Value, json};
 use std::{env, process};
 
+mod agreement;
 mod tools;
 
-use tools::get_tools;
-
-use self::tools::call_tool;
+use agreement::Agreement;
+use tools::{call_tool, get_tools};
 
 #[derive(Parser)]
 #[command(author, version, about)]
@@ -70,19 +69,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .as_str()
                     .expect("Wrong format");
 
-                info!("Tool call: {}({})", name, arguments);
+                if let Some(agreement) = agreement::ask(&format!(
+                    "Allow agent to run {} with arguments {}",
+                    name, arguments
+                ))? {
+                    match agreement {
+                        Agreement::Yes => {
+                            let tool_response = call_tool(name, arguments)
+                                .await
+                                .expect("Error while calling the tool");
 
-                let tool_response = call_tool(name, arguments)
-                    .await
-                    .expect("Error while calling the tool");
-
-                messages.push(json!({
-                    "role": "tool",
-                    "tool_call_id": id,
-                    "content": tool_response
-                }));
-
-                debug!("{:?}", messages.last().unwrap());
+                            messages.push(json!({
+                                "role": "tool",
+                                "tool_call_id": id,
+                                "content": tool_response
+                            }));
+                        }
+                        Agreement::No => {
+                            eprintln!("User rejected call");
+                        }
+                        Agreement::Reason(reason) => {
+                            eprintln!("User rejected with reason: {}", reason);
+                        }
+                    }
+                }
             }
         } else if let Some(content) = message["content"].as_str() {
             println!("{}", content);
