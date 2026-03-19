@@ -17,6 +17,10 @@ use tools::get_tools;
 struct Args {
     #[arg(short = 'p', long)]
     prompt: String,
+
+    /// Say yes to all
+    #[arg(short = 'y', long)]
+    yes: bool,
 }
 
 #[tokio::main]
@@ -75,9 +79,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                 match tools::create_tool(name, arguments) {
                     Ok(tool) => {
-                        println!("{} {}", style(">").yellow().bold(), tool);
+                        eprintln!("{} {}", style(">").yellow().bold(), tool);
 
-                        if let Some(agreement) = agreement::ask("Proceed with tool execution?")? {
+                        if let Some(agreement) = if args.yes {
+                            Some(Agreement::Yes)
+                        } else {
+                            agreement::ask("Proceed with tool execution?")?
+                        } {
                             match agreement {
                                 Agreement::Yes => {
                                     let tool_response = spinner::spin_with(
